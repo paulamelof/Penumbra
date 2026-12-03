@@ -54,3 +54,28 @@ def resumir(df: pd.DataFrame) -> pd.DataFrame:
     if len(provadas):
         resumo["acuracia_provadas"] = provadas.groupby(grupos)["correta"].mean()
     return resumo.reset_index()
+
+
+
+def simular(n: int, dificuldade: str, nivel: int, seed: int = 0,
+            garantia_matar: float = 0.80, garantia_entrar: float = 0.95) -> pd.DataFrame:
+    """Joga n criaturas independentes (sem fim de jogo) e devolve um Resultado por linha."""
+    from src.agente import Agente, completar_resultado
+    from src.ambiente import Ambiente
+    from src.base_conhecimento import montar_base
+    from src.catalogo import carregar_catalogo
+
+    catalogo = carregar_catalogo()
+    agente = Agente(montar_base(catalogo), garantia_matar, garantia_entrar)
+    ambiente = Ambiente(catalogo, dificuldade, seed=seed, nivel_inicial=nivel, campanha=False)
+
+
+    resultados = []
+    for _ in range(n):
+        ambiente.novo_encontro()
+        while True:
+            acao = agente.perceber(ambiente.proximo_passo())
+            if acao != Acao.ESPERAR:
+                break
+        resultados.append(completar_resultado(ambiente.aplicar(acao), agente))
+    return resultados_para_df(resultados, nivel=nivel, dificuldade=dificuldade)
