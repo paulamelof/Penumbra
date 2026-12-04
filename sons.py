@@ -12,7 +12,7 @@ PASTA = Path(__file__).resolve().parent / "assets" / "sons"
 ARQUIVOS = {
     "monstro_abatido": ["monstro_morrendo.mp3"],
     "humano_entrou": ["porta_abrindo.mp3"],
-    "humano_morto": ["erro.mp3"],
+    "humano_morto": ["erro.mp3", "grito.mp3"],
     "monstro_entrou": ["monstro_comendo.mp3", "grito.mp3"],
     "vitoria": ["vitoria.mp3"],
 }
