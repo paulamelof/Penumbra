@@ -213,15 +213,40 @@ class Ambiente:
     elif self._encontros >= self.criaturas_no_jogo:
       self.fim_de_jogo, self.motivo_fim = True, "vitoria"
 
+  def _sortear_condicao(self, rng: random.Random) -> str | None:
+    sorteio = rng.random()
+    if sorteio < CHANCE_DOENTE:
+      return "doente"
+    if sorteio < CHANCE_DOENTE + CHANCE_GRIPADO:
+      return "gripado"
+    return None
+
   def _sortear_pista(
-    self, rng: random.Random, tipo_real: str, vistas: set[str]
+    self, rng: random.Random, tipo_real: str, vistas: set[str], distancia: int
   ) -> Caracteristica:
     # Sempre consome um número aleatório, para o sorteio ser estável.
     quer_especifica = rng.random() < CHANCE_ESPECIFICA[self.dificuldade]
-    candidatas = [c for c in self._especificas[tipo_real] if c.id not in vistas]
-    if not (quer_especifica and candidatas):
-      # Sem específica sorteada (ou todas do lado já vistas): genérica ou ambígua.
-      candidatas = [c for c in self._comuns if c.id not in vistas]
+    perto = distancia <= DISTANCIA_DE_CERTEZA
+    especificas = [c for c in self._especificas[tipo_real] if c.id not in vistas]
+    if quer_especifica and perto and especificas:
+      pesos = [getattr(c, f"p_{tipo_real}") for c in especificas]
+      return rng.choices(especificas, weights=pesos, k=1)[0]
 
-    pesos = [getattr(c, f"p_{tipo_real}") for c in candidatas]
+    # Gripado: os sintomas da gripe aparecem antes de qualquer outra pista comum.
+    if self._condicao == "gripado":
+      sintomas = [c for c in self._comuns if c.id in SINTOMAS_GRIPE and c.id not in vistas]
+      if sintomas:
+        return rng.choice(sintomas)
+
+    candidatas = [c for c in self._comuns if c.id not in vistas]
+    pesos = [self._peso(c, tipo_real) for c in candidatas]
     return rng.choices(candidatas, weights=pesos, k=1)[0]
+
+  def _peso(self, c: Caracteristica, tipo_real: str) -> float:
+    """Peso de uma pista comum, com disfarce e doença aplicados."""
+    if (tipo_real == MONSTRO and c.tipo == "generica"
+        and self._nivel_do_encontro in NIVEIS_COM_DISFARCE):
+      return c.p_humano  # monstro disfarçado imita as genéricas dos humanos
+    if self._condicao == "doente" and c.tipo == "ambigua":
+      return c.p_monstro  # humano doente mostra ambíguas como um monstro
+    return getattr(c, f"p_{tipo_real}")
