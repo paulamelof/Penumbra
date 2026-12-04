@@ -3,10 +3,12 @@ import pytest
 from src.ambiente import (
   CHANCE_ESPECIFICA,
   CRIATURAS_POR_NIVEL,
+  DISTANCIA_DE_CERTEZA,
   HUMANO,
   MONSTRO,
   NEVOA_POR_NIVEL,
   PASSOS,
+  SINTOMAS_GRIPE,
   Ambiente,
   EstadoInvalido,
 )
@@ -155,13 +157,24 @@ def test_metade_dos_encontros_e_monstro(catalogo):
 
 
 @pytest.mark.parametrize("dificuldade", ["facil", "medio", "dificil"])
-def test_chance_de_especifica_no_primeiro_passo(catalogo, dificuldade):
-  # No 1º passo ainda não há pista vista, então a chance é exatamente a da dificuldade.
+def test_especifica_so_aparece_de_perto(catalogo, dificuldade):
+  # Certeza só de perto: longe da porta nunca sai pista específica.
+  for seed in range(400):
+    _, percepcoes = _encontro(catalogo, seed, dificuldade)
+    for p in percepcoes:
+      if p.distancia > DISTANCIA_DE_CERTEZA:
+        assert p.caracteristica.tipo != "especifica"
+
+
+@pytest.mark.parametrize("dificuldade", ["facil", "medio", "dificil"])
+def test_chance_de_especifica_na_primeira_distancia_de_certeza(catalogo, dificuldade):
+  # Antes dessa distância não sai específica, então ali a chance é exatamente a da dificuldade.
   n = 4000
-  especificas = sum(
-    _encontro(catalogo, s, dificuldade)[1][0].caracteristica.tipo == "especifica"
-    for s in range(n)
-  )
+  especificas = 0
+  for s in range(n):
+    _, percepcoes = _encontro(catalogo, s, dificuldade)
+    pista = next(p for p in percepcoes if p.distancia == DISTANCIA_DE_CERTEZA).caracteristica
+    especificas += pista.tipo == "especifica"
   assert especificas / n == pytest.approx(CHANCE_ESPECIFICA[dificuldade], abs=0.03)
 
 
@@ -279,3 +292,37 @@ def test_novo_encontro_com_criatura_em_andamento_levanta_erro(catalogo):
   amb.novo_encontro()
   with pytest.raises(EstadoInvalido):
     amb.novo_encontro()
+
+# --- dúvida: disfarce, doentes e gripados -------------------------------------
+
+def _taxa_atenuantes_em_monstros(catalogo, nivel):
+  """Fração das pistas genéricas de monstros que são atenuantes (as que têm 'anula')."""
+  atenuantes = genericas = 0
+  for seed in range(3000):
+    tipo, percepcoes = _encontro(catalogo, seed, "dificil", nivel)
+    if tipo != MONSTRO:
+      continue
+    for p in percepcoes:
+      c = p.caracteristica
+      if c is not None and c.tipo == "generica":
+        genericas += 1
+        atenuantes += bool(c.anula)
+  return atenuantes / genericas
+
+
+def test_monstros_se_disfarcam_nos_niveis_3_e_4(catalogo):
+  # Disfarçados, os monstros mostram bem mais atenuantes (roupa suja, olheiras...).
+  assert _taxa_atenuantes_em_monstros(catalogo, 3) > _taxa_atenuantes_em_monstros(catalogo, 2) + 0.2
+
+
+def test_alguns_humanos_chegam_gripados(catalogo):
+  # Gripado: as primeiras pistas comuns são todas sintomas da gripe.
+  gripados = humanos = 0
+  for seed in range(3000):
+    tipo, percepcoes = _encontro(catalogo, seed, "dificil")
+    if tipo != HUMANO:
+      continue
+    humanos += 1
+    comuns = [p.caracteristica.id for p in percepcoes if p.caracteristica.tipo != "especifica"]
+    gripados += set(comuns[:4]) == set(SINTOMAS_GRIPE)
+  assert 0.08 < gripados / humanos < 0.25
