@@ -17,6 +17,16 @@ CHANCE_ESPECIFICA = {"facil": 0.40, "medio": 0.25, "dificil": 0.15}
 # Passos iniciais na névoa (sem pista) por nível: a criatura só é vista de perto.
 NEVOA_POR_NIVEL = {1: 0, 2: 1, 3: 2, 4: 3}
 
+# Certeza só de perto: pistas específicas só aparecem a essa distância ou menos.
+DISTANCIA_DE_CERTEZA = 2
+
+# Monstros disfarçados: nesses níveis, as genéricas dos monstros saem com o peso dos humanos.
+NIVEIS_COM_DISFARCE = {3, 4}
+
+# Parte dos humanos chega doente ou gripada.
+CHANCE_DOENTE = 0.15   # ambíguas saem com o peso dos monstros
+CHANCE_GRIPADO = 0.15  # os sintomas da gripe saem primeiro, todos juntos
+SINTOMAS_GRIPE = ("tossindo", "voz_rouca", "pele_palida", "olhos_vermelhos")
 
 class EstadoInvalido(RuntimeError):
   """Chamada fora de hora (ex.: esperar no último passo, jogar depois do fim)."""
