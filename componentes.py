@@ -10,6 +10,8 @@ import streamlit as st
 
 import arte
 
+from src.inferencia import anulacoes
+
 NOME_TIPO = {"generica": "genérica", "ambigua": "ambígua", "especifica": "específica"}
 TOTAL_PASSOS = 6
 
@@ -33,48 +35,6 @@ def _categoria(c) -> tuple[str, str]:
     if c.tipo == "generica" and c.anula:
         return ("atenuante", "pz-atenuante")
     return (NOME_TIPO[c.tipo], f"pz-{c.tipo}")
-
-
-# ----------------------------------------------------------------------
-# Pensamento da IA
-# PRÉVIA: refaz a conta do documento para a tela ter o que mostrar.
-# Quando o agente existir, troque por agente.explicar() / agente.chance_monstro.
-# ----------------------------------------------------------------------
-def calcular_pensamento(pistas: list, base, garantia_matar: float, garantia_entrar: float) -> dict:
-    linhas, vistas, chance, prova = [], [], 0.5, None
-    for passo, c in enumerate(pistas, start=1):
-        if c is None:
-            linhas.append(dict(passo=passo, nome="névoa", conta="nada visto", chance=chance, nota=""))
-            continue
-        vistas.append(c.id)
-        regra = next((base.certeza_por_id[i] for i in vistas if i in base.certeza_por_id), None)
-        if regra:
-            prova = regra.conclusao
-            chance = 1.0 if prova == "monstro" else 0.0
-            linhas.append(dict(passo=passo, nome=c.descricao, conta=f"regra {regra.id}: certeza", chance=chance, nota=""))
-            break
-        explicadas = {r.ambigua for r in base.regras_anulacao if r.ambigua in vistas and r.atenuante in vistas}
-        razao = math.prod(base.fator(i) for i in vistas if i not in explicadas)
-        chance = razao / (1 + razao)
-        nota = ""
-        if c.anula and c.anula in explicadas:
-            nota = f"anula {base.caracteristicas[c.anula].descricao.lower()} (÷ {_num(base.fator(c.anula))})"
-        linhas.append(dict(passo=passo, nome=c.descricao, conta=f"× {_num(base.fator(c.id))}", chance=chance, nota=nota))
-
-    passo = len(pistas)
-    if prova:
-        decisao, tipo = ("matar" if prova == "monstro" else "deixar entrar"), "provada"
-    elif not pistas:
-        decisao, tipo = "esperar", ""
-    elif chance >= garantia_matar:
-        decisao, tipo = "matar", "por garantia"
-    elif 1 - chance >= garantia_entrar:
-        decisao, tipo = "deixar entrar", "por garantia"
-    elif passo < TOTAL_PASSOS:
-        decisao, tipo = "esperar", ""
-    else:
-        decisao, tipo = ("matar" if chance > 0.20 else "deixar entrar"), "forçada"
-    return dict(linhas=linhas, chance=chance, decisao=decisao, tipo=tipo)
 
 
 # ----------------------------------------------------------------------
@@ -167,13 +127,15 @@ CSS = """
 """
 
 
-def html_tela(partida: dict, pistas: list, passos_na_nevoa: int, base,
+def html_tela(placar: dict, pistas: list, passos_na_nevoa: int, base, registro: list,
               garantia_matar: float = 0.80, garantia_entrar: float = 0.95,
               criaturas_por_nivel: int = 3, vidas_iniciais: int = 3) -> str:
+    """placar: nivel, criatura, pontos, vidas. pistas: Caracteristica ou None por passo.
+    registro: a lista de Decisao do agente (agente.registro), uma por passo."""
     colunas = TOTAL_PASSOS + 1
     centro = lambda passo: (passo - 0.5) / colunas * 100
     passo_atual = len(pistas)
-    mente = calcular_pensamento(pistas, base, garantia_matar, garantia_entrar)
+    partida = placar
 
     # topo: nível, pontos e corações
     coracoes = "".join(
@@ -210,11 +172,8 @@ def html_tela(partida: dict, pistas: list, passos_na_nevoa: int, base,
         f'<div class="pz-num{"" if p <= passo_atual else " pz-apagado"}">{p}</div>' for p in range(1, TOTAL_PASSOS + 1)
     ) + '<div class="pz-num"></div>'
 
-    vistas = {c.id for c in pistas if c}
-    explicada_por = {
-        r.ambigua: base.caracteristicas[r.atenuante].descricao
-        for r in base.regras_anulacao if r.ambigua in vistas and r.atenuante in vistas
-    }
+    explicada_por = {amb: aten for aten, amb in anulacoes([c.id for c in pistas if c], base)}
+    
     cards = []
     for passo in range(1, TOTAL_PASSOS + 1):
         if passo > passo_atual:
@@ -242,34 +201,51 @@ def html_tela(partida: dict, pistas: list, passos_na_nevoa: int, base,
         )
     cards.append("<div></div>")
 
-    # pensamento da IA
+    # pensamento da IA: vem do registro do agente
     linhas = ['<tr><td>início</td><td>chance 1 : 1</td><td class="pz-direita">50%</td></tr>']
-    for l in mente["linhas"]:
-        nota = f'<div class="pz-nota">{html.escape(l["nota"])}</div>' if l["nota"] else ""
-        linhas.append(f'<tr><td>passo {l["passo"]} · {html.escape(l["nome"].lower())}{nota}</td>'
-                      f'<td>{html.escape(l["conta"])}</td><td class="pz-direita">{l["chance"]:.0%}</td></tr>')
+    for d in registro:
+        if d.caracteristica is None:
+            nome, conta = "névoa", "nada visto"
+        else:
+            nome = base.caracteristicas[d.caracteristica].descricao
+            conta = "certeza" if d.tipo == "provada" else f"× {_num(base.fator(d.caracteristica))}"
+        notas = [r.split(": ", 1)[1] for r in d.regras
+                 if r.startswith("anulação") and d.caracteristica and r.startswith(f"anulação: {d.caracteristica} ")]
+        nota = "".join(f'<div class="pz-nota">{html.escape(n)}</div>' for n in notas)
+        linhas.append(f'<tr><td>passo {d.passo} · {html.escape(nome.lower())}{nota}</td>'
+                      f'<td>{html.escape(conta)}</td><td class="pz-direita">{d.chance_monstro:.0%}</td></tr>')
+
+    ultima = registro[-1] if registro else None
+
+    chance = ultima.chance_monstro if ultima else 0.5
+
+    acao = ultima.acao.value if ultima else "esperar"
+
+    nome_acao = {"esperar": "esperar", "matar": "matar", "permitir": "deixar entrar"}[acao]
+
+    classe_dec = {"esperar": "pz-d-esperar", "matar": "pz-d-matar", "permitir": "pz-d-entrar"}[acao]
+
+    nome_tipo = {"provada": "provada", "garantia": "por garantia", "forcada": "forçada"}
+
+    tipo = f' <span style="color:#9d97c9">({nome_tipo[ultima.tipo]})</span>' if ultima and ultima.tipo else ""
+
     entra, mata = (1 - garantia_entrar) * 100, garantia_matar * 100
-    classe_dec = {"esperar": "pz-d-esperar", "matar": "pz-d-matar", "deixar entrar": "pz-d-entrar"}[mente["decisao"]]
-    tipo = f' <span style="color:#9d97c9">({mente["tipo"]})</span>' if mente["tipo"] else ""
+
     pensamento = (
         f'<div class="pz-mente"><h4>Pensamento da IA</h4><table class="pz-conta">{"".join(linhas)}</table>'
         f'<div class="pz-barra" style="--entra:{entra:.1f}%;--mata:{mata:.1f}%">'
-        f'<div class="pz-agulha" style="left:{mente["chance"] * 100:.1f}%"></div></div>'
+        f'<div class="pz-agulha" style="left:{chance * 100:.1f}%"></div></div>'
         f'<div class="pz-legenda"><span>humano · deixa entrar ≤ {entra:.0f}%</span>'
-        f'<span>chance de monstro: <b style="color:#fff">{mente["chance"]:.0%}</b></span>'
+        f'<span>chance de monstro: <b style="color:#fff">{chance:.0%}</b></span>'
         f'<span>mata ≥ {mata:.0f}% · monstro</span></div>'
-        f'<div class="pz-decisao">Decisão: <b class="{classe_dec}">{mente["decisao"].upper()}</b>{tipo}</div></div>'
+        f'<div class="pz-decisao">Decisão: <b class="{classe_dec}">{nome_acao.upper()}</b>{tipo}</div></div>'
     )
+
 
     return (f'{CSS}<div class="pz">{topo}{cena}'
             f'<div class="pz-grade">{numeros}</div><div class="pz-grade">{"".join(cards)}</div>'
             f'{pensamento}</div>')
 
 
-def desenhar_tela(*args, **kwargs) -> dict:
-    """Desenha a tela de jogo e devolve o pensamento calculado (chance e decisão)."""
+def desenhar_tela(*args, **kwargs) -> None:
     st.html(html_tela(*args, **kwargs))
-    pistas, base = args[1], args[3]
-    gm = kwargs.get("garantia_matar", 0.80)
-    ge = kwargs.get("garantia_entrar", 0.95)
-    return calcular_pensamento(pistas, base, gm, ge)

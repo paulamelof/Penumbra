@@ -26,3 +26,14 @@ def test_resumo_conta_acertos_erros_e_tipos():
     assert resumo["monstros_admitidos"] == 1
     assert resumo["humanos_mortos"] == 1
     assert resumo["acuracia_provadas"] == pytest.approx(1.0)
+
+
+def test_simular_decisoes_provadas_sempre_acertam():
+    from src.metricas import simular
+
+    df = simular(200, "medio", nivel=1, seed=7)
+    assert len(df) == 200
+    provadas = df[df["tipo_decisao"] == "provada"]
+    assert len(provadas) > 0
+    assert provadas["correta"].all()
+    assert df["passos"].between(1, 6).all()
