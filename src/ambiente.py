@@ -83,6 +83,8 @@ class Ambiente:
     self._pistas: list[Caracteristica] = []
     self._passo = 0
     self._nevoa_do_encontro = 0
+    self._nivel_do_encontro = nivel_inicial
+    self._condicao: str | None = None  # None | "doente" | "gripado" (só humanos)
     self._encerrado = True
 
   # --- estado visível para a interface ------------------------------------
@@ -127,14 +129,17 @@ class Ambiente:
       raise EstadoInvalido("ainda há uma criatura em andamento")
 
     nevoa = self.nevoa_passos
+    self._nivel_do_encontro = self.nivel
     rng = random.Random(f"{self.seed}:{self._encontros}")
     self._encontros += 1
 
     self._tipo_real = MONSTRO if rng.random() < self.prop_monstros else HUMANO
+    self._condicao = self._sortear_condicao(rng) if self._tipo_real == HUMANO else None
     vistas: set[str] = set()
     self._pistas = []
-    for _ in range(PASSOS - nevoa):
-      pista = self._sortear_pista(rng, self._tipo_real, vistas)
+    for i in range(PASSOS - nevoa):
+      distancia = PASSOS - nevoa - i  # a 1ª pista visível está na distância PASSOS - nevoa
+      pista = self._sortear_pista(rng, self._tipo_real, vistas, distancia)
       vistas.add(pista.id)
       self._pistas.append(pista)
 
