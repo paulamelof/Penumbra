@@ -115,7 +115,7 @@ with st.sidebar:
         garantia_entrar=st.slider("Garantia de entrada", 0.50, 0.99, 0.95, 0.01),
         seed=int(st.number_input("Seed", min_value=0, step=1, key="seed")),
     )
-        st.button("Sortear seed", on_click=sortear_seed, width="stretch")
+    st.button("Sortear seed", on_click=sortear_seed, width="stretch")
     som_ligado = st.toggle("Som", value=True)
     if st.button("Iniciar jogo", type="primary", width="stretch"):
         iniciar_jogo(cfg)
