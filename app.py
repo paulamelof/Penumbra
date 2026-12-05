@@ -20,6 +20,14 @@ from src.modelos import Acao
 
 DIFICULDADES = {"Fácil": "facil", "Médio": "medio", "Difícil": "dificil"}
 VIDAS = 3
+# Personalidades do guarda: combinam os dois botões do agente (confiança e custo de matar humano).
+PRESETS = {
+    "Equilibrado": dict(confianca=0.7, custo_humano_morto=10),
+    "Padrão": dict(confianca=1.0, custo_humano_morto=5),
+    "Paranoico": dict(confianca=1.0, custo_humano_morto=1.5),
+    "Ingênuo": dict(confianca=1.0, custo_humano_morto=15),
+    "Personalizado": None,
+}
 NOME_TIPO_DECISAO = {"provada": "provada", "garantia": "por garantia", "forcada": "forçada"}
 
 st.set_page_config(page_title="Penumbra", page_icon="🌫️", layout="wide")
@@ -51,7 +59,7 @@ def iniciar_jogo(cfg: dict) -> None:
     amb = Ambiente(CATALOGO, cfg["dificuldade"], seed=cfg["seed"], nivel_inicial=cfg["nivel_inicial"], campanha=True)
     amb.novo_encontro()
     st.session_state.jogo = dict(
-        cfg=cfg, amb=amb, ag=Agente(BASE, cfg["garantia_matar"], cfg["garantia_entrar"]),
+        cfg=cfg, amb=amb, ag=Agente(BASE, cfg["garantia_matar"], cfg["garantia_entrar"], **cfg["guarda"]),
         placar=regras.nova_partida(cfg["nivel_inicial"]), pistas=[], fase="encontro",
         nivel_encontro=amb.nivel, nevoa=amb.nevoa_passos, resultado=None,
     )
@@ -111,11 +119,19 @@ with st.sidebar:
     cfg = dict(
         dificuldade=DIFICULDADES[st.selectbox("Dificuldade", list(DIFICULDADES), index=1)],
         nivel_inicial=st.selectbox("Nível inicial", [1, 2, 3, 4]),
-        garantia_matar=st.slider("Garantia de matar", 0.50, 0.99, 0.80, 0.01),
+        garantia_matar=st.slider("Garantia de matar", 0.70, 0.99, 0.80, 0.01),
         garantia_entrar=st.slider("Garantia de entrada", 0.50, 0.99, 0.95, 0.01),
         seed=int(st.number_input("Seed", min_value=0, step=1, key="seed")),
     )
     st.button("Sortear seed", on_click=sortear_seed, width="stretch")
+    nome_guarda = st.selectbox("Personalidade do guarda", list(PRESETS))
+    if nome_guarda == "Personalizado":
+        cfg["guarda"] = dict(
+            confianca=st.slider("Confiança nas pistas", 0.30, 1.00, 0.70, 0.05),
+            custo_humano_morto=st.slider("Custo de matar um humano", 1.0, 20.0, 10.0, 0.5),
+        )
+    else:
+        cfg["guarda"] = PRESETS[nome_guarda]
     som_ligado = st.toggle("Som", value=True)
     if st.button("Iniciar jogo", type="primary", width="stretch"):
         iniciar_jogo(cfg)
@@ -131,7 +147,8 @@ with aba_jogo:
         amb, placar = j["amb"], j["placar"]
         tela = dict(placar, nivel=j["nivel_encontro"], vidas=VIDAS - amb.humanos_mortos)
         desenhar_tela(tela, j["pistas"], j["nevoa"], BASE, j["ag"].registro if j["pistas"] else [],
-            garantia_matar=j["cfg"]["garantia_matar"], garantia_entrar=j["cfg"]["garantia_entrar"])
+            garantia_matar=j["cfg"]["garantia_matar"], garantia_entrar=j["cfg"]["garantia_entrar"],
+            confianca=j["cfg"]["guarda"]["confianca"])
 
         # toca o som da última decisão uma vez só (o player fica escondido)
         som = j.pop("som", None)
@@ -245,7 +262,7 @@ with aba_exp:
         with st.spinner("Simulando..."):
             st.session_state.df = pd.concat([
                 simular(n, dif, nivel, seed=cfg["seed"], garantia_matar=cfg["garantia_matar"],
-                        garantia_entrar=cfg["garantia_entrar"])
+                        garantia_entrar=cfg["garantia_entrar"], **cfg["guarda"])
                 for dif in DIFICULDADES.values() for nivel in (1, 2, 3, 4)
             ], ignore_index=True)
 

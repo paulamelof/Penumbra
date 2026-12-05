@@ -1,3 +1,14 @@
+"""Inferência do Penumbra: regras lógicas + Naive Bayes por razão de chances.
+
+Duas camadas trabalham juntas:
+  1. LÓGICA: o que é certo (uma característica específica prova o tipo) e o que se
+     anula (uma atenuante explica uma ambígua).
+  2. PROBABILIDADE: todas as outras pistas são multiplicadas na "razão de chances".
+
+As funções recebem só duas coisas: os fatos vistos (lista de ids) e a base de regras.
+Elas nunca sabem qual é o tipo real da criatura.
+"""
+
 import math
 from dataclasses import dataclass, field
 
@@ -45,8 +56,16 @@ def anulacoes(fatos, base: BaseConhecimento) -> list[tuple[str, str]]:
             if r.atenuante in vistos and r.ambigua in vistos]
 
 
-def chance_monstro(fatos, base: BaseConhecimento) -> Calculo:
-    """Chance de ser monstro dadas todas as pistas vistas. Sempre recalcula do zero."""
+def chance_monstro(fatos, base: BaseConhecimento, confianca: float = 1.0) -> Calculo:
+    """Chance de ser monstro dadas todas as pistas vistas. Sempre recalcula do zero.
+
+    `confianca` (de 0 a 1) diz o quanto o agente acredita nos fatores do CSV.
+    1.0 é o modelo do PDF (acredita em tudo). Abaixo de 1.0 cada pista pesa menos,
+    como um agente que desconfia de que o mundo pode enganar. Certeza (específica)
+    não muda: uma específica continua provando o tipo.
+    """
+    if not 0 < confianca <= 1:
+        raise ValueError(f"confianca precisa estar entre 0 e 1 (recebi {confianca})")
     fatos = list(dict.fromkeys(fatos))
 
     # 1) Certeza vence tudo (RB01): 100% ou 0%.
@@ -69,6 +88,7 @@ def chance_monstro(fatos, base: BaseConhecimento) -> Calculo:
             continue
         soma_log += math.log(base.fatores[f])
 
+    soma_log *= confianca  # confianca = 1 não muda nada (modelo do PDF)
     razao = math.exp(soma_log)
     chance = 1.0 / (1.0 + math.exp(-soma_log))  # igual a r / (1 + r)
     return Calculo(chance, razao, None, explicadas, regras)
