@@ -58,7 +58,8 @@ def resumir(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def simular(n: int, dificuldade: str, nivel: int, seed: int = 0,
-            garantia_matar: float = 0.80, garantia_entrar: float = 0.95) -> pd.DataFrame:
+            garantia_matar: float = 0.80, garantia_entrar: float = 0.95,
+            confianca: float = 1.0, custo_humano_morto: float = 5) -> pd.DataFrame:
     """Joga n criaturas independentes (sem fim de jogo) e devolve um Resultado por linha."""
     from src.agente import Agente, completar_resultado
     from src.ambiente import Ambiente
@@ -66,7 +67,7 @@ def simular(n: int, dificuldade: str, nivel: int, seed: int = 0,
     from src.catalogo import carregar_catalogo
 
     catalogo = carregar_catalogo()
-    agente = Agente(montar_base(catalogo), garantia_matar, garantia_entrar)
+    agente = Agente(montar_base(catalogo), garantia_matar, garantia_entrar, confianca, custo_humano_morto)
     ambiente = Ambiente(catalogo, dificuldade, seed=seed, nivel_inicial=nivel, campanha=False)
 
 
@@ -78,4 +79,4 @@ def simular(n: int, dificuldade: str, nivel: int, seed: int = 0,
             if acao != Acao.ESPERAR:
                 break
         resultados.append(completar_resultado(ambiente.aplicar(acao), agente))
-    return resultados_para_df(resultados, nivel=nivel, dificuldade=dificuldade)
+    return resultados_para_df(resultados, nivel=nivel, dificuldade=dificuldade)
