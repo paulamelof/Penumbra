@@ -128,7 +128,7 @@ CSS = """
 
 
 def html_tela(placar: dict, pistas: list, passos_na_nevoa: int, base, registro: list,
-              garantia_matar: float = 0.80, garantia_entrar: float = 0.95,
+              garantia_matar: float = 0.80, garantia_entrar: float = 0.95, confianca: float = 1.0,
               criaturas_por_nivel: int = 3, vidas_iniciais: int = 3) -> str:
     """placar: nivel, criatura, pontos, vidas. pistas: Caracteristica ou None por passo.
     registro: a lista de Decisao do agente (agente.registro), uma por passo."""
@@ -208,7 +208,7 @@ def html_tela(placar: dict, pistas: list, passos_na_nevoa: int, base, registro: 
             nome, conta = "névoa", "nada visto"
         else:
             nome = base.caracteristicas[d.caracteristica].descricao
-            conta = "certeza" if d.tipo == "provada" else f"× {_num(base.fator(d.caracteristica))}"
+            conta = "certeza" if d.tipo == "provada" else f"× {_num(base.fator(d.caracteristica) ** confianca)}"  # peso que o agente usou (fator ** confiança)
         notas = [r.split(": ", 1)[1] for r in d.regras
                  if r.startswith("anulação") and d.caracteristica and r.startswith(f"anulação: {d.caracteristica} ")]
         nota = "".join(f'<div class="pz-nota">{html.escape(n)}</div>' for n in notas)

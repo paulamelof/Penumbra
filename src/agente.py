@@ -1,3 +1,12 @@
+"""O agente do Penumbra: percebe, recalcula, decide e explica.
+
+Regra de ouro: este arquivo NUNCA importa o ambiente. O agente só conhece
+as regras (a Base) e o que observou (as Percepcoes).
+
+Como o agente sabe que começou uma criatura nova? Quando chega uma percepção
+do passo 1, ele esquece tudo do encontro anterior.
+"""
+
 import dataclasses
 from dataclasses import dataclass, field
 
@@ -38,13 +47,21 @@ def _pct(x: float) -> str:
 
 
 class Agente:
-    def __init__(self, base: BaseConhecimento, garantia_matar: float = 0.80, garantia_entrar: float = 0.95):
-        for nome, valor in (("garantia_matar", garantia_matar), ("garantia_entrar", garantia_entrar)):
+    def __init__(self, base: BaseConhecimento, garantia_matar: float = 0.80, garantia_entrar: float = 0.95,
+                 confianca: float = 1.0, custo_humano_morto: float = CUSTO_HUMANO_MORTO):
+        for nome, valor in (("garantia_matar", garantia_matar), ("garantia_entrar", garantia_entrar),
+                            ("confianca", confianca)):
             if not 0 < valor <= 1:
                 raise ValueError(f"{nome} precisa estar entre 0 e 1 (recebi {valor})")
+        if custo_humano_morto <= 0:
+            raise ValueError(f"custo_humano_morto precisa ser maior que 0 (recebi {custo_humano_morto})")
+        # "Dial de paranoia" da decisão forçada: quanto o agente acha ruim matar um humano.
+        # 5 é o do PDF (mata se a chance de monstro passa de 20%). Quanto maior, menos paranoico.
+        self.custo_humano_morto = custo_humano_morto
         self.base = base
         self.garantia_matar = garantia_matar
         self.garantia_entrar = garantia_entrar
+        self.confianca = confianca  # 1.0 = modelo do PDF; menor = pesa menos cada pista
         self.reiniciar()
 
     # ------------------------------------------------------------------ estado
@@ -80,13 +97,13 @@ class Agente:
 
         # Ciclo de decisão, item 2: na névoa o agente só espera (e não pode decidir).
         if carac_id is None and p.passo < ULTIMO_PASSO:
-            calculo = chance_monstro(self.fatos, self.base)
+            calculo = chance_monstro(self.fatos, self.base, self.confianca)
             texto = cabecalho + "névoa, nenhuma característica visível. Espera."
             return Decisao(p.passo, p.distancia, None, Acao.ESPERAR, None,
                            calculo.chance_monstro, calculo.explicadas, calculo.regras, texto)
 
         # Itens 3 a 5: aplica certeza e anulação e recalcula a chance do zero.
-        calculo = chance_monstro(self.fatos, self.base)
+        calculo = chance_monstro(self.fatos, self.base, self.confianca)
         chance = calculo.chance_monstro
         texto = cabecalho + self._descrever_pista(carac_id, calculo)
 
@@ -116,9 +133,9 @@ class Agente:
             return decisao(Acao.ESPERAR, None, " Sem garantia ainda. Espera.")
 
         # Item 9: 6º passo sem garantia, decisão forçada pelo menor custo esperado.
-        custo_matar = CUSTO_HUMANO_MORTO * chance_humano  # só erro se for humano
+        custo_matar = self.custo_humano_morto * chance_humano  # só erro se for humano
         custo_entrar = CUSTO_MONSTRO_ADMITIDO * chance  # só erro se for monstro
-        conta = (f" Decisão forçada (6º passo). Custo de matar = {CUSTO_HUMANO_MORTO} × {_pct(chance_humano)} = {_num(custo_matar)}; "
+        conta = (f" Decisão forçada (6º passo). Custo de matar = {_num(self.custo_humano_morto)} × {_pct(chance_humano)} = {_num(custo_matar)}; "
                  f"custo de deixar entrar = {CUSTO_MONSTRO_ADMITIDO} × {_pct(chance)} = {_num(custo_entrar)}.")
         if custo_entrar < custo_matar:  # empate: na dúvida, não abre
             return decisao(Acao.PERMITIR, "forcada", conta + " Decisão: DEIXAR ENTRAR (forçada, menor custo).")

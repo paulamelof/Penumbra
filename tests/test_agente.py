@@ -148,3 +148,55 @@ def test_completar_resultado_preenche_o_que_so_o_agente_sabe(base, percepcao):
     assert completo.chance_monstro == 1.0
     assert completo.cadeia == agente.explicar()
     assert completo.tipo_real == "monstro" and completo.passos == 1  # o resto continua igual
+
+
+# ---------------------------------------------------------------- confianca do agente
+def test_confianca_padrao_nao_muda_o_exemplo_do_pdf(base, percepcao):
+    agente = Agente(base, confianca=1.0)
+    pistas = ["cheiro_forte", "mochila", "roupa_suja", "olhos_vermelhos", "sorriso_fixo"]
+    assert jogar(agente, percepcao, pistas) == [E, E, E, E, M]
+
+
+def test_agente_desconfiado_espera_mais(base, percepcao):
+    # com confiança 0,5 o sorriso_fixo (×15) pesa só ×3,9: não chega a 80% e ele continua esperando
+    agente = Agente(base, confianca=0.5)
+    acoes = jogar(agente, percepcao, ["sorriso_fixo", "mochila", "idade_jovem"])
+    assert acoes == [E, E, E]
+    assert agente.decisao.chance_monstro == pytest.approx(15 ** 0.5 / (1 + 15 ** 0.5))
+
+
+def test_confianca_invalida_no_agente_da_erro(base):
+    with pytest.raises(ValueError):
+        Agente(base, confianca=0)
+    with pytest.raises(ValueError):
+        Agente(base, confianca=2)
+
+
+# ---------------------------------------------------------------- dial de paranoia (custo do humano morto)
+def test_custo_padrao_e_o_do_pdf(base, percepcao):
+    # 23,1% de monstro no 6º passo: com custo 5 o limite é 20%, então mata (igual ao teste do PDF)
+    pistas = ["roupa_suja", "mochila", "idade_jovem", "idade_idosa", "genero_feminino", "genero_masculino"]
+    assert jogar(Agente(base), percepcao, pistas)[-1] == M
+    assert jogar(Agente(base, custo_humano_morto=5), percepcao, pistas)[-1] == M
+
+
+def test_custo_maior_deixa_o_agente_menos_paranoico(base, percepcao):
+    # com custo 10 o limite sobe para 10 / (10 + 20) = 33%: os mesmos 23,1% agora deixam entrar
+    pistas = ["roupa_suja", "mochila", "idade_jovem", "idade_idosa", "genero_feminino", "genero_masculino"]
+    agente = Agente(base, custo_humano_morto=10)
+    assert jogar(agente, percepcao, pistas)[-1] == P
+    assert agente.decisao.tipo == "forcada"
+    assert "10 × 76,9%" in agente.explicar()[-1]
+
+
+def test_custo_so_muda_a_decisao_forcada(base, percepcao):
+    # o exemplo do PDF decide por garantia no passo 5, então o dial não pode mudar nada
+    agente = Agente(base, custo_humano_morto=15)
+    pistas = ["cheiro_forte", "mochila", "roupa_suja", "olhos_vermelhos", "sorriso_fixo"]
+    assert jogar(agente, percepcao, pistas) == [E, E, E, E, M]
+
+
+@pytest.mark.parametrize("ruim", [0, -3])
+def test_custo_invalido_da_erro(base, ruim):
+    with pytest.raises(ValueError):
+        Agente(base, custo_humano_morto=ruim)

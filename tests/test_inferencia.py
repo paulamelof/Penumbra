@@ -135,3 +135,31 @@ def test_ordem_das_pistas_nao_muda_a_chance_final(base):
 
 def test_pista_repetida_conta_uma_vez(base):
     assert chance_monstro(["cheiro_forte", "cheiro_forte"], base).razao == pytest.approx(1.8)
+
+
+# ---------------------------------------------------------------- confianca (opcional, padrão = PDF)
+def test_confianca_1_e_o_modelo_do_pdf(base):
+    pistas = ["cheiro_forte", "mochila", "roupa_suja", "olhos_vermelhos", "sorriso_fixo"]
+    assert chance_monstro(pistas, base, confianca=1.0).chance_monstro == pytest.approx(
+        chance_monstro(pistas, base).chance_monstro)
+
+
+def test_confianca_menor_pesa_menos_cada_pista(base):
+    # razão 1,8 com confiança 0,5 vira 1,8 ** 0,5 (a raiz): a chance fica mais perto de 50%
+    forte = chance_monstro(["cheiro_forte"], base, confianca=1.0)
+    fraca = chance_monstro(["cheiro_forte"], base, confianca=0.5)
+    assert fraca.razao == pytest.approx(1.8 ** 0.5)
+    assert 0.5 < fraca.chance_monstro < forte.chance_monstro
+
+
+def test_confianca_nao_mexe_na_certeza_nem_na_anulacao(base):
+    assert chance_monstro(["sem_sombra"], base, confianca=0.3).chance_monstro == 1.0
+    assert chance_monstro(["pupila_reage"], base, confianca=0.3).chance_monstro == 0.0
+    calc = chance_monstro(["cheiro_forte", "roupa_suja"], base, confianca=0.5)
+    assert calc.explicadas == ["cheiro_forte"]
+
+
+@pytest.mark.parametrize("ruim", [0, -0.1, 1.5])
+def test_confianca_invalida_da_erro(base, ruim):
+    with pytest.raises(ValueError):
+        chance_monstro(["mochila"], base, confianca=ruim)
