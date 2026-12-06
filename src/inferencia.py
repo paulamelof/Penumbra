@@ -1,11 +1,10 @@
-"""Inferência do Penumbra: regras lógicas + Naive Bayes por razão de chances.
-
+"""
 Duas camadas trabalham juntas:
   1. LÓGICA: o que é certo (uma característica específica prova o tipo) e o que se
      anula (uma atenuante explica uma ambígua).
   2. PROBABILIDADE: todas as outras pistas são multiplicadas na "razão de chances".
 
-As funções recebem só duas coisas: os fatos vistos (lista de ids) e a base de regras.
+As funções recebem só os fatos vistos (lista de ids) e a base de regras.
 Elas nunca sabem qual é o tipo real da criatura.
 """
 
